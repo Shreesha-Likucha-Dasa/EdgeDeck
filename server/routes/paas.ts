@@ -183,7 +183,11 @@ router.put('/apps/:id/env', async (req: Request, res: Response) => {
     if (updated.runtime !== 'React Static' && updated.status === 'Running') {
       await startOrUpdatePm2App(updated);
     }
-    await upsertCaddyRoute(updated);
+    const caddySync = await upsertCaddyRoute(updated);
+    if (!caddySync.synced && caddySync.detail && /failed|returned/i.test(caddySync.detail)) {
+      res.status(502).json({ error: caddySync.detail });
+      return;
+    }
 
     const synced = await syncAppsWithPm2([updated]);
     res.json(synced[0]);

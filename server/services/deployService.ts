@@ -368,7 +368,10 @@ export async function deployApplication(input: DeployInput): Promise<PaasApp> {
     await startOrUpdatePm2App(appRecord);
   }
 
-  await upsertCaddyRoute(appRecord);
+  const caddySync = await upsertCaddyRoute(appRecord);
+  if (!caddySync.synced && caddySync.detail && /failed|returned/i.test(caddySync.detail)) {
+    throw new Error(caddySync.detail);
+  }
 
   await mutateState((draft) => {
     const idx = draft.apps.findIndex((a) => a.id === appRecord.id);

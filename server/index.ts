@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { serverConfig } from './config.ts';
 import { verifyWsRequestAuth } from './middleware/auth.ts';
 import paasRouter from './routes/paas.ts';
+import { syncAllCaddyRoutes } from './services/caddyManager.ts';
 import { streamPm2Logs } from './services/pm2Manager.ts';
 import { readState } from './services/stateStore.ts';
 
@@ -109,7 +110,7 @@ async function bootstrap() {
     });
   });
 
-  httpServer.listen(serverConfig.port, serverConfig.bindHost, () => {
+  httpServer.listen(serverConfig.port, serverConfig.bindHost, async () => {
     console.log(
       `[edgedeck] Control-plane agent listening on http://${serverConfig.bindHost}:${serverConfig.port}`
     );
@@ -117,6 +118,13 @@ async function bootstrap() {
       console.warn(
         '[edgedeck] WARNING: PAAS_API_KEY is not set. Protected /_paas/* routes will return 503 until configured.'
       );
+    }
+    const initialState = await readState();
+    const syncRes = await syncAllCaddyRoutes(initialState.apps);
+    if (syncRes.synced && syncRes.count > 0) {
+      console.log(`[edgedeck] Synced ${syncRes.count} app route(s) with Caddy.`);
+    } else if (!syncRes.synced) {
+      console.warn(`[edgedeck] Startup Caddy route sync skipped: ${syncRes.detail}`);
     }
   });
 }

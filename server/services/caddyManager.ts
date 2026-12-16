@@ -117,52 +117,81 @@ async function resolveActiveCaddyServerName(): Promise<string> {
   return serverConfig.caddyServerName;
 }
 
-export async function upsertCaddyRoute(app: PaasApp): Promise<{ synced: boolean; detail?: string }> {
-  const id = routeId(app.id);
-  const routePayload = buildCaddyRouteConfig(app);
-
+async function applyRoutesToCaddy(
+  newRoutes: Record<string, unknown>[],
+  replaceIds: Set<string>
+): Promise<{ synced: boolean; count: number; detail?: string }> {
   try {
-    // First remove existing route with same @id if present
-    await fetch(`${serverConfig.caddyAdminUrl}/id/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }).catch(() => undefined);
-
     const serverName = await resolveActiveCaddyServerName();
     const routesUrl = `${serverConfig.caddyAdminUrl}/config/apps/http/servers/${encodeURIComponent(serverName)}/routes`;
 
     const existingRes = await fetch(routesUrl);
+    if (existingRes.status === 404) {
+      const createRes = await fetch(routesUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newRoutes),
+      });
+      if (!createRes.ok) {
+        const msg = await createRes.text().catch(() => '');
+        const detail = `Caddy route create failed (${createRes.status}): ${msg}`;
+        console.warn(`[edgedeck] ${detail}`);
+        return { synced: false, count: 0, detail };
+      }
+      return { synced: true, count: newRoutes.length };
+    }
+
     if (!existingRes.ok) {
-      return {
-        synced: false,
-        detail: `Caddy server "${serverName}" routes endpoint returned ${existingRes.status}`,
-      };
+      const detail = `Caddy server "${serverName}" routes endpoint returned ${existingRes.status}`;
+      console.warn(`[edgedeck] ${detail}`);
+      return { synced: false, count: 0, detail };
     }
 
     const existingRoutes = ((await existingRes.json()) as Record<string, unknown>[]) || [];
-    // Insert app route before any catch-all dashboard route at index 0
-    const updatedRoutes = [
-      routePayload,
-      ...existingRoutes.filter((r) => r['@id'] !== id),
-    ];
+    const preservedRoutes = existingRoutes.filter((r) => !replaceIds.has(String(r['@id'] || '')));
+    // Insert app routes before any catch-all dashboard fallback route at index 0
+    const updatedRoutes = [...newRoutes, ...preservedRoutes];
 
-    const putRes = await fetch(routesUrl, {
-      method: 'PUT',
+    // Caddy's Admin API rejects PUT when `routes` already exists (409/400); PATCH replaces the array.
+    const patchRes = await fetch(routesUrl, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updatedRoutes),
     });
 
-    if (!putRes.ok) {
-      const msg = await putRes.text().catch(() => '');
-      return { synced: false, detail: `Caddy route update failed (${putRes.status}): ${msg}` };
+    if (!patchRes.ok) {
+      const msg = await patchRes.text().catch(() => '');
+      const detail = `Caddy route update failed (${patchRes.status}): ${msg}`;
+      console.warn(`[edgedeck] ${detail}`);
+      return { synced: false, count: 0, detail };
     }
 
-    return { synced: true };
+    return { synced: true, count: newRoutes.length };
   } catch (err) {
-    return {
-      synced: false,
-      detail: err instanceof Error ? err.message : 'Caddy Admin API unreachable at localhost:2019',
-    };
+    const detail = err instanceof Error ? err.message : 'Caddy Admin API unreachable at localhost:2019';
+    console.warn(`[edgedeck] ${detail}`);
+    return { synced: false, count: 0, detail };
   }
+}
+
+export async function upsertCaddyRoute(app: PaasApp): Promise<{ synced: boolean; detail?: string }> {
+  const id = routeId(app.id);
+  const routePayload = buildCaddyRouteConfig(app);
+
+  // Clean up any stale route with the same @id before patching the routes array
+  await fetch(`${serverConfig.caddyAdminUrl}/id/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }).catch(() => undefined);
+
+  const res = await applyRoutesToCaddy([routePayload], new Set([id]));
+  return res.synced ? { synced: true } : { synced: false, detail: res.detail };
+}
+
+export async function syncAllCaddyRoutes(apps: PaasApp[]): Promise<{ synced: boolean; count: number; detail?: string }> {
+  if (!apps.length) return { synced: true, count: 0 };
+  const appRoutes = apps.map((app) => buildCaddyRouteConfig(app));
+  const replaceIds = new Set(apps.map((app) => routeId(app.id)));
+  return applyRoutesToCaddy(appRoutes, replaceIds);
 }
 
 export async function removeCaddyRoute(appId: string): Promise<void> {
