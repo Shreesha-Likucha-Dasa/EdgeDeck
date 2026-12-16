@@ -1,0 +1,6 @@
+{
+  "name": "EdgeDeck — LubuntuCloud PaaS",
+  "description": "Personal cloud PaaS dashboard for managing apps, Caddy routes, Tailscale Funnel endpoints, and 4 GB RAM budgets on a Lubuntu home server.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
