@@ -58,7 +58,7 @@ sudo chown -R "$USER":"$USER" /srv/paas /srv/apps
 From the repository root:
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run build
 ```
 
