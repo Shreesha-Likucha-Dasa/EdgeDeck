@@ -92,12 +92,22 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SidebarSection>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const [apps, setApps] = useState<PaasApp[]>(INITIAL_MOCK_APPS);
-  const [deployments, setDeployments] = useState<DeploymentRecord[]>(INITIAL_DEPLOYMENTS);
-  const [logsByApp, setLogsByApp] = useState<Record<string, LogEntry[]>>(INITIAL_MOCK_LOGS);
+  const [apps, setApps] = useState<PaasApp[]>(() =>
+    serverConfig.mode === 'mock' ? INITIAL_MOCK_APPS : []
+  );
+  const [deployments, setDeployments] = useState<DeploymentRecord[]>(() =>
+    serverConfig.mode === 'mock' ? INITIAL_DEPLOYMENTS : []
+  );
+  const [logsByApp, setLogsByApp] = useState<Record<string, LogEntry[]>>(() =>
+    serverConfig.mode === 'mock' ? INITIAL_MOCK_LOGS : {}
+  );
 
   const initialSystem = useMemo(
-    () => computeSystemFromApps(INITIAL_MOCK_APPS, serverConfig.serverBaseUrl),
+    () =>
+      computeSystemFromApps(
+        serverConfig.mode === 'mock' ? INITIAL_MOCK_APPS : [],
+        serverConfig.serverBaseUrl
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -169,6 +179,31 @@ export default function App() {
       ]);
       setSystem(sysData);
       setApps(appsData);
+      setDeployments(
+        [...appsData]
+          .sort(
+            (a, b) =>
+              new Date(b.lastDeployedAt).getTime() - new Date(a.lastDeployedAt).getTime()
+          )
+          .map((app) => ({
+            id: `dep-${app.id}`,
+            appId: app.id,
+            appName: app.name,
+            runtime: app.runtime,
+            sourceType: app.sourceType,
+            sourceSummary: app.sourceRef,
+            artifactRef: app.sourceType === 'zip' ? 'zip-bundle' : 'git',
+            durationSec: 0,
+            status: app.status === 'Crashed' ? 'Failed' : 'Succeeded',
+            timestamp: new Date(app.lastDeployedAt).toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            ramLimitMb: app.ramLimitMb,
+          }))
+      );
       setLiveError(null);
       const nowLabel = new Date().toLocaleTimeString([], {
         hour12: false,
@@ -251,12 +286,17 @@ export default function App() {
 
     if (next.mode === 'mock') {
       setApps(INITIAL_MOCK_APPS);
+      setDeployments(INITIAL_DEPLOYMENTS);
+      setLogsByApp(INITIAL_MOCK_LOGS);
       const restored = computeSystemFromApps(INITIAL_MOCK_APPS, next.serverBaseUrl);
       setSystem(restored);
       setHistory(createInitialHistory(restored.usedRamMb, restored.cpuPercent));
       setLiveError(null);
       pushToast('Switched to Mock Mode', 'Using local 4-app Lubuntu simulation', 'info');
     } else {
+      setApps([]);
+      setDeployments([]);
+      setLogsByApp({});
       setSystem((prev) => ({ ...prev, funnelBaseUrl: next.serverBaseUrl }));
       await refreshLiveState(next);
       pushToast('Live Server configured', next.serverBaseUrl, 'success');

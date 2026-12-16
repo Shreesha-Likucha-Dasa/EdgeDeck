@@ -36,11 +36,13 @@ curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
 
-Check your MagicDNS hostname (e.g. `lubuntu-node.tail8a2f.ts.net`):
+Check your full MagicDNS hostname (look for `"DNSName"` inside `"Self"`, drop the trailing dot):
 
 ```bash
-tailscale status
+tailscale status --self --json | python3 -c "import sys,json; print('https://' + json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))"
 ```
+
+*(If `tailscale funnel --bg 8080` says Funnel is not enabled, enable **MagicDNS** + **HTTPS Certificates** under **DNS**, and add `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]` in **Access Controls** in the Tailscale admin console.)*
 
 ---
 
@@ -67,6 +69,7 @@ Configure `/server/.env` (never commit `.env` to Git):
 ```bash
 cp server/.env.example server/.env
 sed -i "s/MY_PAAS_API_KEY/$(openssl rand -hex 32)/" server/.env
+grep PAAS_API_KEY server/.env
 ```
 
 Edit `server/.env` and set `PAAS_FUNNEL_URL` and `PAAS_CORS_ORIGIN` to your Tailscale hostname:
@@ -153,8 +156,42 @@ curl http://127.0.0.1:3005/_paas/healthz
 
 1. Open `https://<your-node>.tailXXXX.ts.net/` in your browser.
 2. Click **Mock Mode** (or **Settings** in the sidebar).
-3. Switch to **Live Server**, set **Server Base URL** to `https://<your-node>.tailXXXX.ts.net`, and paste your `PAAS_API_KEY`.
+3. Switch to **Live Server**, set **Server Base URL** to `https://<your-node>.tailXXXX.ts.net`, and paste your `PAAS_API_KEY` (from `grep PAAS_API_KEY server/.env`).
 4. Click **Test Connection** -> **Save Configuration**.
+
+---
+
+## 7. Stopping, Restarting & Recovery
+
+Caddy (`systemd`) and Tailscale Funnel (`--bg`) stay running in the background, so everyday management is **1 command**:
+
+```bash
+# Restart, stop, or start just the EdgeDeck control-plane agent
+pm2 restart edgedeck-agent
+pm2 stop edgedeck-agent
+pm2 start edgedeck-agent
+
+# View live status and agent logs
+pm2 status
+pm2 logs edgedeck-agent
+```
+
+### Full Shutdown (take everything offline)
+
+```bash
+pm2 stop all                   # Stop EdgeDeck and all deployed Node/Python apps
+sudo tailscale funnel off      # Close public internet exposure
+sudo systemctl stop caddy      # Stop Caddy reverse proxy
+```
+
+### Bring Everything Back Up (after a full shutdown or reboot)
+
+```bash
+sudo systemctl start caddy
+curl -X POST http://127.0.0.1:2019/load -H "Content-Type: application/json" -d @/etc/caddy/caddy.json
+sudo tailscale funnel --bg 8080
+pm2 start all                  # Or: pm2 resurrect
+```
 
 ---
 

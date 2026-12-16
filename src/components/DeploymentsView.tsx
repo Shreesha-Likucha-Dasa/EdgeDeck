@@ -24,6 +24,14 @@ export function DeploymentsView({
       </div>
 
       <div className="rounded-xl bg-[#111114] border border-[#27272A] overflow-x-auto">
+        {deployments.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-medium text-zinc-200">No deployments yet</p>
+            <p className="text-xs text-zinc-500 mt-1">
+              Click <span className="text-zinc-300 font-medium">Deploy App</span> to upload a .zip bundle or clone a Git repository onto your node.
+            </p>
+          </div>
+        ) : (
         <table className="w-full text-left border-collapse min-w-[740px]">
           <thead>
             <tr className="border-b border-[#27272A] text-[11px] font-medium text-zinc-500">
@@ -102,6 +110,7 @@ export function DeploymentsView({
             ))}
           </tbody>
         </table>
+        )}
       </div>
     </section>
   );
