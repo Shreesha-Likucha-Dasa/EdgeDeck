@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+.edgedeck-local/
+mobile/agent/web/
+mobile/agent/dist-bin/
+mobile/.cache/
+__pycache__/
+*.pyc

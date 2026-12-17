@@ -169,6 +169,9 @@ export async function startOrUpdatePm2App(app: PaasApp): Promise<void> {
 
   const mergedEnv: NodeJS.ProcessEnv = {
     ...process.env,
+    HOST: '127.0.0.1',
+    NO_BROWSER: '1',
+    ...(app.stripPrefix || app.routePath === '/' ? {} : { BASE_PATH: app.routePath }),
     ...userEnv,
     PORT: String(app.internalPort),
   };

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppRuntime, DeployAppPayload, EnvVar } from '../types/paas';
+import { loadServerConfig, paasApi } from '../services/paasApi';
 import { buildPublicUrl, normalizeRoutePath } from '../utils/formatters';
 
 interface DeployModalProps {
@@ -67,7 +68,12 @@ export function DeployModal({
   const [startCommand, setStartCommand] = useState('');
   const [ramLimitMb, setRamLimitMb] = useState(256);
   const [websockets, setWebsockets] = useState(false);
+  const [stripPrefix, setStripPrefix] = useState(true);
   const [envVars, setEnvVars] = useState<EnvVar[]>([{ key: 'NODE_ENV', value: 'production' }]);
+
+  const [isInspecting, setIsInspecting] = useState(false);
+  const [inspectNotes, setInspectNotes] = useState<string[]>([]);
+  const [inspectWarnings, setInspectWarnings] = useState<string[]>([]);
 
   const [isDeploying, setIsDeploying] = useState(false);
   const [buildLogs, setBuildLogs] = useState<string[]>([]);
@@ -92,7 +98,11 @@ export function DeployModal({
     setStartCommand('');
     setRamLimitMb(256);
     setWebsockets(false);
+    setStripPrefix(true);
     setEnvVars([{ key: 'NODE_ENV', value: 'production' }]);
+    setIsInspecting(false);
+    setInspectNotes([]);
+    setInspectWarnings([]);
     setBuildLogs([]);
     setDeployDone(false);
     setDeployError(null);
@@ -105,10 +115,14 @@ export function DeployModal({
     onClose();
   };
 
-  const handleZipSelection = (file: File | undefined) => {
+  const handleZipSelection = async (file: File | undefined) => {
     if (!file) return;
     const sizeKb = Math.max(12, Math.round(file.size / 1024));
     setBundleFile({ name: file.name, sizeKb, file });
+    setDeployError(null);
+    setInspectNotes([]);
+    setInspectWarnings([]);
+
     if (!name.trim()) {
       const inferred = file.name.replace(/\.zip$/i, '').replace(/[^a-zA-Z0-9-]+/g, '-').toLowerCase();
       setName(inferred);
@@ -116,6 +130,37 @@ export function DeployModal({
         setRuntime('React Static');
         setRamLimitMb(128);
       }
+    }
+
+    if (mode !== 'live') return;
+
+    setIsInspecting(true);
+    try {
+      const cfg = loadServerConfig();
+      if (cfg.mode === 'live') {
+        const res = await paasApi.inspectBundle(cfg, file);
+        setName(res.name);
+        setRuntime(res.runtime);
+        setRoutePath(res.routePath);
+        setRouteEdited(true);
+        setStartCommand(res.startCommand);
+        setStripPrefix(res.stripPrefix);
+        setRamLimitMb(res.ramLimitMb);
+        setWebsockets(res.websockets);
+        if (res.env && res.env.length > 0) {
+          setEnvVars(res.env);
+        } else if (res.runtime === 'Node.js') {
+          setEnvVars([{ key: 'NODE_ENV', value: 'production' }]);
+        } else {
+          setEnvVars([]);
+        }
+        setInspectNotes(res.notes || []);
+        setInspectWarnings(res.warnings || []);
+      }
+    } catch {
+      // Non-fatal: deploy endpoint also auto-detects on upload
+    } finally {
+      setIsInspecting(false);
     }
   };
 
@@ -153,6 +198,7 @@ export function DeployModal({
       startCommand: startCommand.trim(),
       ramLimitMb,
       websockets,
+      stripPrefix,
       env: envVars.filter((row) => row.key.trim() !== ''),
     };
 
@@ -303,7 +349,11 @@ export function DeployModal({
                   <p className="text-xs font-medium text-emerald-400 font-mono">
                     {bundleFile.name} ({bundleFile.sizeKb} KB)
                   </p>
-                  <p className="text-[11px] text-zinc-500">Click or drop another .zip to replace</p>
+                  <p className="text-[11px] text-zinc-500">
+                    {isInspecting
+                      ? 'Auto-detecting runtime, entry point, and routing...'
+                      : 'Click or drop another .zip to replace'}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-1">
@@ -465,7 +515,48 @@ export function DeployModal({
                 />
               </button>
             </div>
+
+            {runtime !== 'React Static' && (
+              <div className="pt-3 border-t border-[#27272A] flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-zinc-200">Strip Path Prefix</p>
+                  <p className="text-[11px] text-zinc-500">
+                    ON: forwards <span className="font-mono">/</span> to apps built for root; OFF: keeps route prefix &amp; injects <span className="font-mono">BASE_PATH</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={stripPrefix}
+                  onClick={() => setStripPrefix((v) => !v)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-[#27272A] transition-colors ${
+                    stripPrefix ? 'bg-emerald-500' : 'bg-zinc-800'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white transition-transform mt-[1px] ${
+                      stripPrefix ? 'translate-x-4' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
           </div>
+
+          {(inspectNotes.length > 0 || inspectWarnings.length > 0) && (
+            <div className="rounded-xl bg-[#09090B] border border-[#27272A] p-3.5 space-y-1.5">
+              {inspectNotes.map((note, idx) => (
+                <p key={`n-${idx}`} className="text-[11px] text-emerald-300/90">
+                  • {note}
+                </p>
+              ))}
+              {inspectWarnings.map((warn, idx) => (
+                <p key={`w-${idx}`} className="text-[11px] text-amber-300">
+                  ⚠ {warn}
+                </p>
+              ))}
+            </div>
+          )}
 
           {/* Environment Variables Editor */}
           <div className="space-y-2">

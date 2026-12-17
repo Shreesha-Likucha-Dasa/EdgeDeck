@@ -1,8 +1,71 @@
 # EdgeDeck
 
-Lightweight personal PaaS dashboard and control-plane agent for hosting **Node.js**, **Python**, and **React Static** apps on a low-RAM Linux machine (e.g. a 4 GB RAM Lubuntu node) behind **Caddy** and **Tailscale Funnel**.
+Lightweight personal PaaS dashboard and control-plane agent for hosting **Node.js**, **Python**, and **React Static** apps on either an **Ubuntu / Lubuntu machine** or an **Android phone (via ADB)** behind **Tailscale** HTTPS.
 
-- **Control-Plane & Server Setup:** See [server/README.md](./server/README.md) for Lubuntu installation (`Node.js 22`, `PM2`, `Caddy`, `Tailscale Funnel`, and `/etc/caddy/caddy.json`).
+---
+
+## One-Command Quick Start (Beginners Start Here)
+
+Clone the repository and pick where you want to host your apps:
+
+```bash
+git clone <your-repo-url> EdgeDeck && cd EdgeDeck
+```
+
+### Option A — Host on an Ubuntu / Lubuntu Server or Laptop
+Requires `Node.js` (or `setup.sh` will install `Node.js 22`, `PM2`, `Caddy`, `Python 3`, and `Tailscale` automatically in server modes).
+
+1. **Run one command** based on how you want to access it:
+   - **Local testing only (safe on personal laptops — no public access, no system changes):**
+     ```bash
+     ./setup.sh --local
+     ```
+   - **Private Tailnet server (accessible only to your own Tailscale devices):**
+     ```bash
+     ./setup.sh --tailscale
+     ```
+   - **Public HTTPS server (accessible anywhere via Tailscale Funnel):**
+     ```bash
+     ./setup.sh --public
+     ```
+2. **Connect your browser:**
+   - Open the **Dashboard URL** printed by the script (`.../?mode=live`).
+   - Click **Live Server** (top-right) or **Settings**, paste the printed **Bearer API Key**, then click **Test Connection → Save Configuration**.
+3. **Stop anytime:**
+   ```bash
+   ./setup.sh --stop
+   ```
+
+*(Manual step-by-step Ubuntu instructions are still available in [server/README.md](./server/README.md).)*
+
+---
+
+### Option B — Host on Any Android Phone (via USB ADB, No Root / No Termux Needed)
+Turn any Android phone into a mini PaaS server with **one command** from your laptop. The script automatically builds and installs **Node.js (`node` + `npm`)**, **Python 3 (`pip`, `numpy`, `pandas`)**, and **Git** directly onto the phone.
+
+1. On your phone: enable **Developer Options → USB Debugging**, plug in USB, and accept the **Allow USB debugging** prompt.
+2. On your laptop (requires `adb`, `node`, `npm`, `go`, `python3`, `dpkg-deb`), run **one command**:
+   - **Local USB mode (test immediately over USB):**
+     ```bash
+     ./mobile/setup-mobile.sh --local
+     ```
+   - **Wireless Private Tailnet mode (unplug USB after setup):**
+     ```bash
+     ./mobile/setup-mobile.sh --tailscale
+     ```
+   - **Wireless Public Internet HTTPS mode (unplug USB after setup):**
+     ```bash
+     ./mobile/setup-mobile.sh --public
+     ```
+3. **Connect your browser:**
+   - Open the **Dashboard URL** printed by the script (`http://127.0.0.1:8080/?mode=live` or `https://.../?mode=live`).
+   - Click **Live Server** (or **Settings**), paste the printed **Bearer API Key**, and click **Test Connection → Save Configuration**.
+4. **Stop on the phone anytime:**
+   ```bash
+   ./mobile/setup-mobile.sh --stop
+   ```
+
+See [mobile/README.md](./mobile/README.md) for full Android details, options, and 24/7 unplugged tips.
 
 ---
 

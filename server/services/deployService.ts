@@ -14,6 +14,7 @@ import {
   startOrUpdatePm2App,
 } from './pm2Manager.ts';
 import { allocateFreePort, mutateState, readState } from './stateStore.ts';
+import { inspectProjectDirectory, unwrapSingleTopFolder } from './zipInspector.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -32,6 +33,7 @@ export interface DeployInput {
   startCommand?: string;
   ramLimitMb?: number;
   websockets?: boolean;
+  stripPrefix?: boolean;
   env?: EnvVar[];
 }
 
@@ -297,6 +299,7 @@ export async function deployApplication(input: DeployInput): Promise<PaasApp> {
     }
     await fs.rm(appDir, { recursive: true, force: true });
     await extractZipSafely(input.zipFilePath, appDir);
+    await unwrapSingleTopFolder(appDir);
     if (runtime === 'React Static') {
       await normalizeStaticDistDir(appDir);
     }
@@ -314,15 +317,23 @@ export async function deployApplication(input: DeployInput): Promise<PaasApp> {
     sourceRef = `${safeRepo} (${branch})`;
   }
 
+  const inspected = await inspectProjectDirectory(appDir, cleanName);
+  const stripPrefix =
+    typeof input.stripPrefix === 'boolean' ? input.stripPrefix : inspected.stripPrefix;
+
   await installAppDependencies(appDir, runtime);
 
   const state = await readState();
   const existing = state.apps.find((a) => a.name === cleanName);
   const internalPort = existing ? existing.internalPort : await allocateFreePort(state.apps);
 
-  const startCommand =
+  const rawStartCommand =
     (input.startCommand || '').trim() ||
+    inspected.startCommand ||
     (await detectStartCommand(appDir, runtime, internalPort));
+  const startCommand = rawStartCommand
+    .replace(/\$\{PORT\}/g, String(internalPort))
+    .replace(/\$PORT\b/g, String(internalPort));
 
   if (runtime !== 'React Static') {
     parseSafeStartCommand(startCommand);
@@ -333,6 +344,16 @@ export async function deployApplication(input: DeployInput): Promise<PaasApp> {
         .filter((e) => e && typeof e.key === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(e.key.trim()))
         .map((e) => ({ key: e.key.trim(), value: String(e.value ?? '') }))
     : [];
+
+  if (runtime !== 'React Static' && !stripPrefix && routePath !== '/' && !sanitizedEnv.some((e) => e.key === 'BASE_PATH')) {
+    sanitizedEnv.push({ key: 'BASE_PATH', value: routePath });
+  }
+  if (runtime !== 'React Static' && !sanitizedEnv.some((e) => e.key === 'HOST')) {
+    sanitizedEnv.push({ key: 'HOST', value: '127.0.0.1' });
+  }
+  if (runtime !== 'React Static' && !sanitizedEnv.some((e) => e.key === 'NO_BROWSER')) {
+    sanitizedEnv.push({ key: 'NO_BROWSER', value: '1' });
+  }
 
   const category: AppCategory = websockets
     ? 'websocket'
@@ -357,6 +378,7 @@ export async function deployApplication(input: DeployInput): Promise<PaasApp> {
     cpuPercent: 0,
     uptimeSeconds: 1,
     websockets,
+    stripPrefix,
     startCommand,
     sourceType: input.sourceType,
     sourceRef,

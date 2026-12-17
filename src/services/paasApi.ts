@@ -1,5 +1,6 @@
 import {
   AppAction,
+  BundleInspectionResult,
   DeployAppPayload,
   EnvVar,
   PaasApp,
@@ -17,18 +18,55 @@ export const DEFAULT_SERVER_CONFIG: ServerConfig = {
 };
 
 export function loadServerConfig(): ServerConfig {
+  let stored: Partial<ServerConfig> | null = null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SERVER_CONFIG;
-    const parsed = JSON.parse(raw) as Partial<ServerConfig>;
-    return {
-      mode: parsed.mode === 'live' ? 'live' : 'mock',
-      serverBaseUrl: parsed.serverBaseUrl?.trim() || DEFAULT_FUNNEL_URL,
-      apiKey: parsed.apiKey || '',
-    };
+    if (raw) {
+      stored = JSON.parse(raw) as Partial<ServerConfig>;
+    }
   } catch {
-    return DEFAULT_SERVER_CONFIG;
+    stored = null;
   }
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const hashKey = hashParams.get('apiKey')?.trim() || '';
+    if (hashKey) {
+      // Strip sensitive fragment token from browser address bar immediately
+      const cleanUrl = `${window.location.pathname}${window.location.search}`;
+      window.history.replaceState(null, '', cleanUrl);
+    }
+
+    if (params.get('mode') === 'live') {
+      const nextConfig: ServerConfig = {
+        mode: 'live',
+        serverBaseUrl: window.location.origin,
+        apiKey: hashKey || stored?.apiKey || '',
+      };
+      saveServerConfig(nextConfig);
+      return nextConfig;
+    }
+
+    if (hashKey && stored) {
+      const nextConfig: ServerConfig = {
+        mode: stored.mode === 'live' ? 'live' : 'mock',
+        serverBaseUrl: stored.serverBaseUrl?.trim() || DEFAULT_FUNNEL_URL,
+        apiKey: hashKey,
+      };
+      saveServerConfig(nextConfig);
+      return nextConfig;
+    }
+  } catch {
+    // Non-browser environment fallback
+  }
+
+  if (!stored) return DEFAULT_SERVER_CONFIG;
+  return {
+    mode: stored.mode === 'live' ? 'live' : 'mock',
+    serverBaseUrl: stored.serverBaseUrl?.trim() || DEFAULT_FUNNEL_URL,
+    apiKey: stored.apiKey || '',
+  };
 }
 
 export function saveServerConfig(config: ServerConfig): void {
@@ -89,6 +127,35 @@ export const paasApi = {
 
   async getApps(config: ServerConfig): Promise<PaasApp[]> {
     return requestJson<PaasApp[]>(config, '/_paas/apps', { method: 'GET' });
+  },
+
+  async inspectBundle(config: ServerConfig, bundleFile: File): Promise<BundleInspectionResult> {
+    const base = normalizeBaseUrl(config.serverBaseUrl);
+    if (!base) {
+      throw new Error('Server Base URL is required in Live Mode.');
+    }
+    const formData = new FormData();
+    formData.append('bundle', bundleFile);
+
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) {
+      headers['Authorization'] = `Bearer ${config.apiKey.trim()}`;
+    }
+
+    const response = await fetch(`${base}/_paas/apps/inspect`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `Inspection failed (${response.status}): ${text || response.statusText}`
+      );
+    }
+
+    return (await response.json()) as BundleInspectionResult;
   },
 
   async deployApp(config: ServerConfig, payload: DeployAppPayload): Promise<PaasApp> {

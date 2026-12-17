@@ -606,10 +606,10 @@ export default function App() {
       <div className="p-4 border-t border-[#27272A] space-y-1.5 text-xs">
         <div className="font-medium text-zinc-200 truncate">{system.hostname}</div>
         <div className="text-[11px] text-zinc-500 font-mono truncate">
-          Lubuntu · {system.totalRamMb} MB RAM
+          {system.os} · {system.totalRamMb} MB RAM
         </div>
         <div className="text-[11px] text-zinc-500 truncate">
-          {system.caddyVersion} · Tailscale Funnel
+          {system.caddyVersion} · {system.tailscaleVersion}
         </div>
       </div>
     </div>

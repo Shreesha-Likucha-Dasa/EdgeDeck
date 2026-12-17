@@ -27,6 +27,7 @@ export interface PaasApp {
   cpuPercent: number;
   uptimeSeconds: number;
   websockets: boolean;
+  stripPrefix?: boolean;
   startCommand: string;
   sourceType: 'git' | 'zip';
   sourceRef: string;
@@ -93,7 +94,23 @@ export interface DeployAppPayload {
   startCommand: string;
   ramLimitMb: number;
   websockets: boolean;
+  stripPrefix?: boolean;
   env: EnvVar[];
+}
+
+export interface BundleInspectionResult {
+  name: string;
+  runtime: AppRuntime;
+  routePath: string;
+  startCommand: string;
+  stripPrefix: boolean;
+  ramLimitMb: number;
+  websockets: boolean;
+  usesBasePath: boolean;
+  usesPortEnv: boolean;
+  env: EnvVar[];
+  warnings: string[];
+  notes: string[];
 }
 
 export type AppAction = 'start' | 'stop' | 'restart';

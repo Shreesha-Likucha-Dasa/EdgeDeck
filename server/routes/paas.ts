@@ -14,6 +14,7 @@ import {
 } from '../services/pm2Manager.ts';
 import { mutateState, readState } from '../services/stateStore.ts';
 import { collectSystemMetrics } from '../services/systemMetrics.ts';
+import { inspectZipBuffer } from '../services/zipInspector.ts';
 import { EnvVar } from '../types.ts';
 
 const router = express.Router();
@@ -60,6 +61,26 @@ router.get('/apps', async (_req: Request, res: Response) => {
   }
 });
 
+router.post('/apps/inspect', upload.single('bundle'), async (req: Request, res: Response) => {
+  const uploadedZipPath = req.file?.path;
+  try {
+    if (!uploadedZipPath) {
+      res.status(400).json({ error: 'A .zip archive upload is required for inspection.' });
+      return;
+    }
+    const result = await inspectZipBuffer(uploadedZipPath, req.file?.originalname || 'my-app.zip');
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Unable to inspect zip bundle.',
+    });
+  } finally {
+    if (uploadedZipPath) {
+      await fs.rm(uploadedZipPath, { force: true }).catch(() => undefined);
+    }
+  }
+});
+
 router.post('/apps/deploy', upload.single('bundle'), async (req: Request, res: Response) => {
   const uploadedZipPath = req.file?.path;
   try {
@@ -85,6 +106,10 @@ router.post('/apps/deploy', upload.single('bundle'), async (req: Request, res: R
       startCommand: body.startCommand ? String(body.startCommand) : undefined,
       ramLimitMb: body.ramLimitMb ? Number(body.ramLimitMb) : 256,
       websockets: body.websockets === true || body.websockets === 'true',
+      stripPrefix:
+        body.stripPrefix === undefined
+          ? undefined
+          : body.stripPrefix === true || body.stripPrefix === 'true',
       env: parsedEnv,
     });
 

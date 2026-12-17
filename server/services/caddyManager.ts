@@ -140,6 +140,35 @@ export function buildCaddyRouteConfig(app: PaasApp): Record<string, unknown> {
     };
   }
 
+  if (app.stripPrefix && basePath !== '/') {
+    return {
+      '@id': routeId(app.id),
+      match: [{ path: matchPaths }],
+      handle: [
+        {
+          handler: 'subroute',
+          routes: [
+            {
+              match: [{ path: [basePath] }],
+              handle: [{ handler: 'rewrite', uri: '/' }],
+            },
+            {
+              handle: [{ handler: 'rewrite', strip_path_prefix: basePath }],
+            },
+            {
+              handle: [
+                {
+                  handler: 'reverse_proxy',
+                  upstreams: [{ dial: `127.0.0.1:${app.internalPort}` }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  }
+
   return {
     '@id': routeId(app.id),
     match: [{ path: matchPaths }],

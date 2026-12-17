@@ -21,6 +21,7 @@ export interface PaasApp {
   cpuPercent: number;
   uptimeSeconds: number;
   websockets: boolean;
+  stripPrefix?: boolean;
   startCommand: string;
   sourceType: 'git' | 'zip';
   sourceRef: string;
