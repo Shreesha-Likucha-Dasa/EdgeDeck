@@ -89,10 +89,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to initialize supervisor: %v", err)
 	}
-	sup.RestoreRunningApps()
+	defer sup.StopAll()
 
 	watchdogDone := make(chan struct{})
-	go sup.StartMemoryWatchdog(watchdogDone)
 	defer close(watchdogDone)
 
 	var (
@@ -141,6 +140,8 @@ func main() {
 	mux.HandleFunc("GET /_paas/apps", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, sup.ListApps())
 	}))
+
+	registerFileRoutes(mux, workDir, requireAuth)
 
 	mux.HandleFunc("POST /_paas/apps/inspect", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		reqPayload, zipPath, cleanup, err := parseDeployRequest(r, workDir)
@@ -396,6 +397,8 @@ func main() {
 			log.Fatalf("failed to listen on %s: %v", bindAddr, err)
 		}
 		log.Printf("EdgeDeck Mobile agent listening locally on http://%s", bindAddr)
+		sup.RestoreRunningApps()
+		go sup.StartMemoryWatchdog(watchdogDone)
 
 		go func() {
 			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -460,6 +463,8 @@ func main() {
 			log.Fatalf("tsnet http server error: %v", err)
 		}
 	}()
+	sup.RestoreRunningApps()
+	go sup.StartMemoryWatchdog(watchdogDone)
 
 	<-ctx.Done()
 	sup.StopAll()

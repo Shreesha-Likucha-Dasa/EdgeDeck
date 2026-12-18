@@ -52,21 +52,33 @@ export function AppInspectorDrawer({
   const [draftEnv, setDraftEnv] = useState<EnvVar[]>([]);
   const [draftRamLimit, setDraftRamLimit] = useState(512);
   const [revealedKeys, setRevealedKeys] = useState<Record<number, boolean>>({});
+  const [isEnvDirty, setIsEnvDirty] = useState(false);
   const [isSavingEnv, setIsSavingEnv] = useState(false);
 
   const terminalEndRef = useRef<HTMLDivElement>(null);
+  const lastLoadedAppIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab, app?.id]);
 
   useEffect(() => {
-    if (app) {
+    if (!app) {
+      lastLoadedAppIdRef.current = null;
+      setIsEnvDirty(false);
+      return;
+    }
+    const switchedApp = lastLoadedAppIdRef.current !== app.id;
+    if (switchedApp || !isEnvDirty) {
+      lastLoadedAppIdRef.current = app.id;
       setDraftEnv(app.env.map((e) => ({ ...e })));
       setDraftRamLimit(app.ramLimitMb);
-      setRevealedKeys({});
+      if (switchedApp) {
+        setRevealedKeys({});
+        setIsEnvDirty(false);
+      }
     }
-  }, [app]);
+  }, [app, isEnvDirty]);
 
   useEffect(() => {
     if (autoScroll && activeTab === 'logs') {
@@ -169,6 +181,7 @@ export function AppInspectorDrawer({
         draftEnv.filter((r) => r.key.trim() !== ''),
         draftRamLimit
       );
+      setIsEnvDirty(false);
     } finally {
       setIsSavingEnv(false);
     }
@@ -457,7 +470,10 @@ export function AppInspectorDrawer({
                   max={1024}
                   step={64}
                   value={draftRamLimit}
-                  onChange={(e) => setDraftRamLimit(Number(e.target.value))}
+                  onChange={(e) => {
+                    setIsEnvDirty(true);
+                    setDraftRamLimit(Number(e.target.value));
+                  }}
                   className="w-full accent-emerald-500 cursor-pointer"
                 />
                 <div className="flex justify-between text-[11px] font-mono text-zinc-500">
@@ -475,7 +491,10 @@ export function AppInspectorDrawer({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setDraftEnv((prev) => [...prev, { key: '', value: '' }])}
+                    onClick={() => {
+                      setIsEnvDirty(true);
+                      setDraftEnv((prev) => [...prev, { key: '', value: '' }]);
+                    }}
                     className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -490,27 +509,42 @@ export function AppInspectorDrawer({
                       <div key={idx} className="flex items-center gap-2">
                         <input
                           type="text"
+                          autoComplete="off"
+                          spellCheck={false}
+                          data-lpignore="true"
+                          data-1p-ignore="true"
                           value={row.key}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            setIsEnvDirty(true);
                             setDraftEnv((prev) =>
                               prev.map((item, i) =>
                                 i === idx ? { ...item, key: e.target.value } : item
                               )
-                            )
-                          }
+                            );
+                          }}
                           placeholder="KEY"
                           className="w-2/5 h-9 px-2.5 rounded-lg bg-[#09090B] border border-[#27272A] text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-500"
                         />
                         <div className="relative flex-1">
                           <input
-                            type={revealed ? 'text' : 'password'}
+                            type="text"
+                            autoComplete="off"
+                            spellCheck={false}
+                            data-lpignore="true"
+                            data-1p-ignore="true"
                             value={row.value}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              setIsEnvDirty(true);
                               setDraftEnv((prev) =>
                                 prev.map((item, i) =>
                                   i === idx ? { ...item, value: e.target.value } : item
                                 )
-                              )
+                              );
+                            }}
+                            style={
+                              !revealed
+                                ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties)
+                                : undefined
                             }
                             placeholder="value"
                             className="w-full h-9 pl-2.5 pr-8 rounded-lg bg-[#09090B] border border-[#27272A] text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-500"
@@ -532,7 +566,10 @@ export function AppInspectorDrawer({
                         </div>
                         <button
                           type="button"
-                          onClick={() => setDraftEnv((prev) => prev.filter((_, i) => i !== idx))}
+                          onClick={() => {
+                            setIsEnvDirty(true);
+                            setDraftEnv((prev) => prev.filter((_, i) => i !== idx));
+                          }}
                           aria-label="Delete variable"
                           className="p-2 text-zinc-500 hover:text-rose-400 transition-colors"
                         >

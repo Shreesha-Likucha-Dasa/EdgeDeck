@@ -23,6 +23,7 @@ SERIAL="${ANDROID_SERIAL:-}"
 DEVICE_DIR="/data/local/tmp/edgedeck-mobile"
 SKIP_RUNTIME=0
 REFRESH_RUNTIME=0
+KEEP_ALIVE=1
 
 usage() {
   cat <<'EOF'
@@ -43,6 +44,7 @@ Options:
   --serial <adb-serial>  Target a specific ADB device serial.
   --refresh-runtime      Force re-download and re-install of Node.js / Python / Git on device.
   --skip-runtime         Skip provisioning Node.js / Python / Git runtime on device.
+  --no-keep-alive        Skip disabling Doze / Phantom Process Killer / Wi-Fi sleep on device.
   -h, --help             Show this help.
 EOF
 }
@@ -96,6 +98,10 @@ while [[ $# -gt 0 ]]; do
       SKIP_RUNTIME=1
       shift
       ;;
+    --no-keep-alive)
+      KEEP_ALIVE=0
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -130,9 +136,34 @@ if [[ "${DEVICE_COUNT}" -gt 1 && -z "${ANDROID_SERIAL:-}" ]]; then
 fi
 adb wait-for-device
 
+stop_device_agent() {
+  adb shell -n "
+    pkill -x edgedeck-mobile 2>/dev/null || pkill -f '[/]data/local/tmp/edgedeck-mobile/edgedeck-mobile' 2>/dev/null || true
+    i=0
+    while [ \$i -lt 30 ]; do
+      if ! pgrep -x edgedeck-mobile >/dev/null 2>&1; then
+        break
+      fi
+      sleep 0.1
+      i=\$((i + 1))
+    done
+    pkill -KILL -x edgedeck-mobile 2>/dev/null || true
+    for p in /proc/[0-9]*/cwd; do
+      target=\$(readlink \"\$p\" 2>/dev/null || true)
+      case \"\$target\" in
+        '${DEVICE_DIR}/apps'*)
+          pid=\${p#/proc/}
+          pid=\${pid%/cwd}
+          kill -TERM \"\$pid\" 2>/dev/null || true
+          ;;
+      esac
+    done
+  "
+}
+
 if [[ "${ACTION}" == "stop" ]]; then
   echo "=== Stopping EdgeDeck Mobile on device ==="
-  adb shell -n "pkill -x edgedeck-mobile 2>/dev/null || pkill -f '[/]data/local/tmp/edgedeck-mobile/edgedeck-mobile' 2>/dev/null || true"
+  stop_device_agent
   adb forward --remove "tcp:${PORT}" >/dev/null 2>&1 || true
   echo "EdgeDeck Mobile stopped on device."
   exit 0
@@ -196,8 +227,8 @@ fi
 
 echo "=== [5/7] Pushing EdgeDeck Mobile agent to ${DEVICE_DIR} ==="
 adb shell -n "mkdir -p '${DEVICE_DIR}/apps' '${DEVICE_DIR}/tsnet' '${DEVICE_DIR}/tmp'"
-adb shell -n "pkill -x edgedeck-mobile 2>/dev/null || pkill -f '[/]data/local/tmp/edgedeck-mobile/edgedeck-mobile' 2>/dev/null || true"
-sleep 0.3
+stop_device_agent
+sleep 0.2
 adb push "${SCRIPT_DIR}/agent/dist-bin/edgedeck-mobile" "${DEVICE_DIR}/edgedeck-mobile" >/dev/null
 adb shell -n "chmod +x '${DEVICE_DIR}/edgedeck-mobile'"
 
@@ -209,6 +240,15 @@ else
 fi
 
 echo "=== [7/7] Starting EdgeDeck Mobile (${MODE} mode) ==="
+if [[ "${KEEP_ALIVE}" -eq 1 ]]; then
+  adb shell -n "
+    dumpsys deviceidle disable >/dev/null 2>&1 || true
+    settings put global settings_enable_monitor_phantom_procs false >/dev/null 2>&1 || true
+    device_config set_sync_disabled_for_tests persistent >/dev/null 2>&1 || true
+    device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true
+    settings put global wifi_sleep_policy 2 >/dev/null 2>&1 || true
+  "
+fi
 adb shell -n ": > '${DEVICE_DIR}/agent.log'"
 
 if [[ "${MODE}" == "tailscale" || "${MODE}" == "funnel" ]]; then
@@ -218,9 +258,9 @@ if [[ "${MODE}" == "tailscale" || "${MODE}" == "funnel" ]]; then
   fi
 
   if [[ -n "${TS_KEY}" ]]; then
-    adb shell -n "EDGEDECK_HOSTNAME='${HOSTNAME_VAL}' TS_AUTHKEY='${TS_KEY}' nohup '${DEVICE_DIR}/edgedeck-mobile' --dir '${DEVICE_DIR}' ${EXTRA_FLAGS} </dev/null >'${DEVICE_DIR}/agent.log' 2>&1 &"
+    adb shell -n "EDGEDECK_HOSTNAME='${HOSTNAME_VAL}' TS_AUTHKEY='${TS_KEY}' setsid nohup '${DEVICE_DIR}/edgedeck-mobile' --dir '${DEVICE_DIR}' ${EXTRA_FLAGS} </dev/null >'${DEVICE_DIR}/agent.log' 2>&1 &"
   else
-    adb shell -n "EDGEDECK_HOSTNAME='${HOSTNAME_VAL}' nohup '${DEVICE_DIR}/edgedeck-mobile' --dir '${DEVICE_DIR}' ${EXTRA_FLAGS} </dev/null >'${DEVICE_DIR}/agent.log' 2>&1 &"
+    adb shell -n "EDGEDECK_HOSTNAME='${HOSTNAME_VAL}' setsid nohup '${DEVICE_DIR}/edgedeck-mobile' --dir '${DEVICE_DIR}' ${EXTRA_FLAGS} </dev/null >'${DEVICE_DIR}/agent.log' 2>&1 &"
   fi
 
   PRINTED_LOGIN=0
@@ -286,7 +326,7 @@ EdgeDeck Mobile is LIVE on ${DEVICE_MODEL} (${DEVICE_ABI})!
 ========================================================================
 EOF
 else
-  adb shell -n "nohup '${DEVICE_DIR}/edgedeck-mobile' --dir '${DEVICE_DIR}' --local=':${PORT}' </dev/null >'${DEVICE_DIR}/agent.log' 2>&1 &"
+  adb shell -n "setsid nohup '${DEVICE_DIR}/edgedeck-mobile' --dir '${DEVICE_DIR}' --local=':${PORT}' </dev/null >'${DEVICE_DIR}/agent.log' 2>&1 &"
   sleep 0.5
   adb forward "tcp:${PORT}" "tcp:${PORT}" >/dev/null
 

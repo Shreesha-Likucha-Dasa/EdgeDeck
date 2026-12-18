@@ -6,7 +6,7 @@ export type AppCategory = 'backend' | 'frontend' | 'websocket';
 
 export type AppFilterTab = 'all' | 'backend' | 'frontend' | 'websocket';
 
-export type SidebarSection = 'overview' | 'deployments' | 'routes' | 'health';
+export type SidebarSection = 'overview' | 'deployments' | 'routes' | 'files' | 'health';
 
 export interface EnvVar {
   key: string;
@@ -119,4 +119,26 @@ export interface ServerConfig {
   mode: 'mock' | 'live';
   serverBaseUrl: string;
   apiKey: string;
+}
+
+export interface FileRootBookmark {
+  label: string;
+  path: string;
+}
+
+export interface ServerFileEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  sizeBytes: number;
+  modifiedAt: string;
+  permissions: string;
+  previewable: boolean;
+}
+
+export interface FileListResponse {
+  currentPath: string;
+  parentPath: string | null;
+  roots: FileRootBookmark[];
+  entries: ServerFileEntry[];
 }

@@ -73,9 +73,9 @@ On the first run, `./mobile/setup-mobile.sh` automatically provisions a self-con
 | **React Static** | Built-in static SPA server | Upload a `.zip` or Git repo containing `dist/`, `build/`, or `index.html`. |
 | **Git Deploys** | `git` + CA certificates | Supports both **Git Repository** and **Upload Bundle (.zip)** deployments directly on the phone. |
 
-### Tips for 24/7 Unplugged Hosting
-- Keep the phone on a charger or disable Android Doze if hosting over Wi-Fi for long periods so Android does not pause background network sockets when the screen turns off:
-  ```bash
-  adb shell dumpsys deviceidle disable
-  ```
+### Tips for 24/7 Unplugged / Overnight Hosting
+`./mobile/setup-mobile.sh` automatically applies Android keep-alive rules over ADB (`setsid` session detachment, `dumpsys deviceidle disable`, disables Android 12+ Phantom Process Killer, and sets `wifi_sleep_policy` to never sleep).
+
+For reliable overnight hosting, also keep these 2 phone habits in mind:
+- **Keep the phone plugged into a charger** (or on Android OEMs like Xiaomi/MIUI/Samsung, disable aggressive battery-saver / "Clear cache when device is locked" rules in Phone Settings), and keep total app RAM within the device's free RAM so Android's Low Memory Killer (`lmkd`) does not reclaim heavy processes.
 - Files in `/data/local/tmp/edgedeck-mobile` persist across reboots; only background processes stop when the phone reboots, so simply re-run `./mobile/setup-mobile.sh` after a reboot to start them again.

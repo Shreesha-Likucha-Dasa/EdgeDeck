@@ -161,9 +161,18 @@ export function SettingsModal({
               <label className="text-xs font-medium text-zinc-300">Bearer API Key</label>
               <div className="relative">
                 <input
-                  type={showKey ? 'text' : 'password'}
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  data-lpignore="true"
+                  data-1p-ignore="true"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
+                  style={
+                    !showKey
+                      ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties)
+                      : undefined
+                  }
                   placeholder="Matches PAAS_API_KEY in server/.env"
                   className="w-full h-9 pl-3 pr-9 rounded-lg bg-[#09090B] border border-[#27272A] text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-500"
                 />

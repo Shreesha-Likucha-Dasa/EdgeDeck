@@ -503,6 +503,7 @@ func (s *Supervisor) StartApp(app PaasApp) error {
 	}
 
 	_ = s.StopApp(app.ID)
+	cleanupOrphanedAppProcesses(appDir)
 
 	envMap := make(map[string]string)
 	for _, kv := range os.Environ() {
@@ -745,6 +746,55 @@ func (s *Supervisor) StartMemoryWatchdog(done <-chan struct{}) {
 			}
 		}
 	}
+}
+
+func cleanupOrphanedAppProcesses(appDir string) {
+	cleanDir := filepath.Clean(appDir)
+	procEntries, err := os.ReadDir("/proc")
+	if err != nil {
+		return
+	}
+	selfPid := os.Getpid()
+	var killed []int
+	for _, ent := range procEntries {
+		if !ent.IsDir() {
+			continue
+		}
+		pid, err := strconv.Atoi(ent.Name())
+		if err != nil || pid <= 1 || pid == selfPid {
+			continue
+		}
+		cwd, err := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
+		if err != nil {
+			continue
+		}
+		cleanCwd := filepath.Clean(cwd)
+		if cleanCwd == cleanDir || strings.HasPrefix(cleanCwd, cleanDir+string(filepath.Separator)) {
+			_ = syscall.Kill(pid, syscall.SIGTERM)
+			killed = append(killed, pid)
+		}
+	}
+	if len(killed) == 0 {
+		return
+	}
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		anyAlive := false
+		for _, pid := range killed {
+			if err := syscall.Kill(pid, 0); err == nil {
+				anyAlive = true
+				break
+			}
+		}
+		if !anyAlive {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	for _, pid := range killed {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	time.Sleep(150 * time.Millisecond)
 }
 
 func readPidRssMb(pid int) int {

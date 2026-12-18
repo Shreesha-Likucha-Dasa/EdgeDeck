@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Copy,
+  FolderOpen,
   GitBranch,
   Globe,
   LayoutDashboard,
@@ -37,6 +38,7 @@ import { RamGuardianHeader } from './components/RamGuardianHeader';
 import { AppsSection } from './components/AppsSection';
 import { DeploymentsView } from './components/DeploymentsView';
 import { RoutesView } from './components/RoutesView';
+import { FilesView } from './components/FilesView';
 import { SystemHealthView } from './components/SystemHealthView';
 import { DeployModal } from './components/DeployModal';
 import { AppInspectorDrawer } from './components/AppInspectorDrawer';
@@ -47,6 +49,7 @@ const NAV_ITEMS: { id: SidebarSection | 'settings'; label: string; icon: typeof 
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'deployments', label: 'Deployments', icon: GitBranch },
   { id: 'routes', label: 'Routes & Endpoints', icon: Globe },
+  { id: 'files', label: 'Files', icon: FolderOpen },
   { id: 'health', label: 'System Health', icon: Activity },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -55,6 +58,7 @@ const VIEW_LABELS: Record<SidebarSection, string> = {
   overview: 'Overview',
   deployments: 'Deployments',
   routes: 'Routes & Endpoints',
+  files: 'Files',
   health: 'System Health',
 };
 
@@ -762,6 +766,10 @@ export default function App() {
               onCopyText={handleCopyText}
               onInspectApp={(appId) => setInspectorState({ appId, tab: 'routing' })}
             />
+          )}
+
+          {activeSection === 'files' && (
+            <FilesView serverConfig={serverConfig} onNotify={pushToast} />
           )}
 
           {activeSection === 'health' && (

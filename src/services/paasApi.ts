@@ -3,6 +3,7 @@ import {
   BundleInspectionResult,
   DeployAppPayload,
   EnvVar,
+  FileListResponse,
   PaasApp,
   ServerConfig,
   SystemMetrics,
@@ -244,5 +245,129 @@ export const paasApi = {
     socket.onclose = () => handlers.onClose?.();
 
     return socket;
+  },
+
+  async listFiles(config: ServerConfig, targetPath?: string): Promise<FileListResponse> {
+    const query = targetPath ? `?path=${encodeURIComponent(targetPath)}` : '';
+    return requestJson<FileListResponse>(config, `/_paas/files${query}`, { method: 'GET' });
+  },
+
+  async readFileText(
+    config: ServerConfig,
+    targetPath: string
+  ): Promise<{ path: string; name: string; content: string }> {
+    return requestJson<{ path: string; name: string; content: string }>(
+      config,
+      `/_paas/files/read?path=${encodeURIComponent(targetPath)}`,
+      { method: 'GET' }
+    );
+  },
+
+  async writeFileText(config: ServerConfig, targetPath: string, content: string): Promise<void> {
+    await requestJson<{ ok: boolean }>(config, '/_paas/files/write', {
+      method: 'PUT',
+      body: JSON.stringify({ path: targetPath, content }),
+    });
+  },
+
+  async createFolder(config: ServerConfig, parentPath: string, name: string): Promise<{ path: string }> {
+    return requestJson<{ path: string }>(config, '/_paas/files/mkdir', {
+      method: 'POST',
+      body: JSON.stringify({ parentPath, name }),
+    });
+  },
+
+  async renameFileOrFolder(
+    config: ServerConfig,
+    oldPath: string,
+    newName: string
+  ): Promise<{ path: string }> {
+    return requestJson<{ path: string }>(config, '/_paas/files/rename', {
+      method: 'POST',
+      body: JSON.stringify({ oldPath, newName }),
+    });
+  },
+
+  async extractZipFile(config: ServerConfig, zipPath: string): Promise<{ extractedTo: string }> {
+    return requestJson<{ extractedTo: string }>(config, '/_paas/files/extract', {
+      method: 'POST',
+      body: JSON.stringify({ path: zipPath }),
+    });
+  },
+
+  async deleteFileOrFolder(config: ServerConfig, targetPath: string): Promise<void> {
+    await requestJson<void>(config, `/_paas/files?path=${encodeURIComponent(targetPath)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async uploadFiles(
+    config: ServerConfig,
+    destDir: string,
+    files: { file: File; relativePath?: string }[]
+  ): Promise<{ uploaded: number; paths: string[] }> {
+    const base = normalizeBaseUrl(config.serverBaseUrl);
+    if (!base) {
+      throw new Error('Server Base URL is required in Live Mode.');
+    }
+    const formData = new FormData();
+    const relPaths: string[] = [];
+    for (const item of files) {
+      formData.append('files', item.file);
+      relPaths.push(item.relativePath || item.file.webkitRelativePath || item.file.name);
+    }
+    formData.append('relativePaths', JSON.stringify(relPaths));
+
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) {
+      headers['Authorization'] = `Bearer ${config.apiKey.trim()}`;
+    }
+
+    const response = await fetch(
+      `${base}/_paas/files/upload?path=${encodeURIComponent(destDir)}`,
+      {
+        method: 'POST',
+        headers,
+        body: formData,
+      }
+    );
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `Upload failed (${response.status}): ${text || response.statusText}`
+      );
+    }
+    return (await response.json()) as { uploaded: number; paths: string[] };
+  },
+
+  async downloadFileOrFolder(config: ServerConfig, targetPath: string, fallbackName: string): Promise<void> {
+    const base = normalizeBaseUrl(config.serverBaseUrl);
+    if (!base) {
+      throw new Error('Server Base URL is required in Live Mode.');
+    }
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) {
+      headers['Authorization'] = `Bearer ${config.apiKey.trim()}`;
+    }
+    const response = await fetch(
+      `${base}/_paas/files/download?path=${encodeURIComponent(targetPath)}`,
+      { method: 'GET', headers }
+    );
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`Download failed (${response.status}): ${text || response.statusText}`);
+    }
+    const blob = await response.blob();
+    const disp = response.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/);
+    const downloadName = match?.[1] || fallbackName;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = downloadName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 };

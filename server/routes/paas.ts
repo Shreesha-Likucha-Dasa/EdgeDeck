@@ -15,6 +15,7 @@ import {
 import { mutateState, readState } from '../services/stateStore.ts';
 import { collectSystemMetrics } from '../services/systemMetrics.ts';
 import { inspectZipBuffer } from '../services/zipInspector.ts';
+import filesRouter from './files.ts';
 import { EnvVar } from '../types.ts';
 
 const router = express.Router();
@@ -35,6 +36,7 @@ const upload = multer({
 });
 
 router.use(requirePaasAuth);
+router.use('/files', filesRouter);
 
 router.get('/system', async (_req: Request, res: Response) => {
   try {
