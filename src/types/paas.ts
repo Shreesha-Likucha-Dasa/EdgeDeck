@@ -35,6 +35,15 @@ export interface PaasApp {
   env: EnvVar[];
 }
 
+export interface BatteryMetrics {
+  percent: number;
+  status: string;
+  isCharging: boolean;
+  powerSource?: string;
+  temperatureC?: number;
+  estimatedHours?: number;
+}
+
 export interface SystemMetrics {
   hostname: string;
   os: string;
@@ -51,6 +60,7 @@ export interface SystemMetrics {
   diskTotalGb: number;
   diskFreeGb: number;
   loadAvg: [number, number, number];
+  battery?: BatteryMetrics | null;
 }
 
 export interface MetricPoint {

@@ -1,4 +1,13 @@
-import { AlertTriangle, Cpu, HardDrive, Layers, MemoryStick } from 'lucide-react';
+import {
+  AlertTriangle,
+  Battery,
+  BatteryCharging,
+  BatteryWarning,
+  Cpu,
+  HardDrive,
+  Layers,
+  MemoryStick,
+} from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -136,9 +145,9 @@ export function RamGuardianHeader({
           </div>
         </div>
 
-        {/* 3 Compact Telemetry Columns */}
-        <div className="xl:col-span-3 grid grid-cols-3 xl:grid-cols-1 divide-x xl:divide-x-0 xl:divide-y divide-[#27272A]">
-          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
+        {/* 4 Compact Telemetry Rows */}
+        <div className="xl:col-span-3 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-1 divide-y sm:divide-y-0 sm:divide-x xl:divide-x-0 xl:divide-y divide-[#27272A]">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs text-zinc-400 min-w-0">
               <Cpu className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <span className="truncate">CPU Load</span>
@@ -153,7 +162,7 @@ export function RamGuardianHeader({
             </div>
           </div>
 
-          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs text-zinc-400 min-w-0">
               <HardDrive className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <span className="truncate">Disk Free</span>
@@ -168,7 +177,7 @@ export function RamGuardianHeader({
             </div>
           </div>
 
-          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs text-zinc-400 min-w-0">
               <Layers className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <span className="truncate">Active Apps</span>
@@ -178,8 +187,45 @@ export function RamGuardianHeader({
                 {runningCount}
               </span>
               <span className="text-[11px] text-zinc-500 font-mono ml-1">
-                / {apps.length} deployed
+                / {apps.length}
               </span>
+            </div>
+          </div>
+
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-zinc-400 min-w-0">
+              {system.battery?.isCharging ? (
+                <BatteryCharging className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : system.battery && system.battery.percent <= 20 ? (
+                <BatteryWarning className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              ) : (
+                <Battery className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+              )}
+              <span className="truncate">Battery</span>
+            </div>
+            <div className="text-right shrink-0">
+              {system.battery ? (
+                <>
+                  <span
+                    className={`text-sm font-semibold font-mono tabular-nums ${
+                      system.battery.isCharging
+                        ? 'text-emerald-300'
+                        : system.battery.percent <= 20
+                        ? 'text-rose-400'
+                        : 'text-zinc-100'
+                    }`}
+                  >
+                    {system.battery.percent}%
+                  </span>
+                  <span className="hidden sm:inline text-[11px] text-zinc-500 font-mono ml-1.5">
+                    {system.battery.estimatedHours
+                      ? `${system.battery.estimatedHours}h`
+                      : system.battery.status}
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs font-mono text-zinc-400">AC Power</span>
+              )}
             </div>
           </div>
         </div>

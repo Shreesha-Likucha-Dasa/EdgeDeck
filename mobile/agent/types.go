@@ -32,22 +32,32 @@ type PersistedState struct {
 	Apps    []PaasApp `json:"apps"`
 }
 
+type BatteryMetrics struct {
+	Percent        int      `json:"percent"`
+	Status         string   `json:"status"`
+	IsCharging     bool     `json:"isCharging"`
+	PowerSource    string   `json:"powerSource,omitempty"`
+	TemperatureC   *float64 `json:"temperatureC,omitempty"`
+	EstimatedHours *float64 `json:"estimatedHours,omitempty"`
+}
+
 type SystemMetrics struct {
-	Hostname         string     `json:"hostname"`
-	OS               string     `json:"os"`
-	Arch             string     `json:"arch"`
-	FunnelBaseUrl    string     `json:"funnelBaseUrl"`
-	CaddyVersion     string     `json:"caddyVersion"`
-	TailscaleVersion string     `json:"tailscaleVersion"`
-	TotalRamMb       int        `json:"totalRamMb"`
-	OsBaseRamMb      int        `json:"osBaseRamMb"`
-	UsedRamMb        int        `json:"usedRamMb"`
-	SwapTotalMb      int        `json:"swapTotalMb"`
-	SwapUsedMb       int        `json:"swapUsedMb"`
-	CpuPercent       float64    `json:"cpuPercent"`
-	DiskTotalGb      float64    `json:"diskTotalGb"`
-	DiskFreeGb       float64    `json:"diskFreeGb"`
-	LoadAvg          [3]float64 `json:"loadAvg"`
+	Hostname         string          `json:"hostname"`
+	OS               string          `json:"os"`
+	Arch             string          `json:"arch"`
+	FunnelBaseUrl    string          `json:"funnelBaseUrl"`
+	CaddyVersion     string          `json:"caddyVersion"`
+	TailscaleVersion string          `json:"tailscaleVersion"`
+	TotalRamMb       int             `json:"totalRamMb"`
+	OsBaseRamMb      int             `json:"osBaseRamMb"`
+	UsedRamMb        int             `json:"usedRamMb"`
+	SwapTotalMb      int             `json:"swapTotalMb"`
+	SwapUsedMb       int             `json:"swapUsedMb"`
+	CpuPercent       float64         `json:"cpuPercent"`
+	DiskTotalGb      float64         `json:"diskTotalGb"`
+	DiskFreeGb       float64         `json:"diskFreeGb"`
+	LoadAvg          [3]float64      `json:"loadAvg"`
+	Battery          *BatteryMetrics `json:"battery,omitempty"`
 }
 
 type DeployRequest struct {

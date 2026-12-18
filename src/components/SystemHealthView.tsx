@@ -35,7 +35,7 @@ export function SystemHealthView({
       </div>
 
       {/* Host Metadata Strip */}
-      <div className="rounded-xl bg-[#111114] border border-[#27272A] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#27272A]">
+      <div className="rounded-xl bg-[#111114] border border-[#27272A] grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[#27272A]">
         <div className="p-4">
           <span className="text-xs text-zinc-500">Operating System</span>
           <p className="text-sm font-medium text-zinc-100 mt-1">{system.os}</p>
@@ -51,18 +51,50 @@ export function SystemHealthView({
           <p className="text-sm font-medium text-zinc-100 mt-1 font-mono tabular-nums">
             {system.loadAvg.map((v) => v.toFixed(2)).join('  ·  ')}
           </p>
-          <p className="text-xs text-zinc-500 mt-0.5">4 cores available</p>
+          <p className="text-xs text-zinc-500 mt-0.5">{system.arch}</p>
         </div>
         <div className="p-4">
           <span className="text-xs text-zinc-500">Committed RAM Caps</span>
           <p className="text-sm font-medium text-zinc-100 mt-1 font-mono tabular-nums">
-            {allocatedBudgetMb.toLocaleString('en-US')} MB / 4,096 MB
+            {allocatedBudgetMb.toLocaleString('en-US')} MB / {system.totalRamMb.toLocaleString('en-US')} MB
           </p>
           <p className="text-xs text-zinc-500 mt-0.5">
-            {allocatedBudgetMb > 3400
+            {allocatedBudgetMb > system.totalRamMb * 0.85
               ? 'High overcommit ratio'
               : 'Safe cgroup commitment'}
           </p>
+        </div>
+        <div className="p-4 col-span-2 lg:col-span-1">
+          <span className="text-xs text-zinc-500">Battery &amp; Power</span>
+          {system.battery ? (
+            <>
+              <p
+                className={`text-sm font-medium mt-1 font-mono tabular-nums ${
+                  system.battery.isCharging
+                    ? 'text-emerald-300'
+                    : system.battery.percent <= 20
+                    ? 'text-rose-400'
+                    : 'text-zinc-100'
+                }`}
+              >
+                {system.battery.percent}% · {system.battery.status}
+              </p>
+              <p className="text-xs text-zinc-500 mt-0.5 font-mono">
+                {[
+                  system.battery.powerSource || 'Battery',
+                  system.battery.estimatedHours ? `~${system.battery.estimatedHours}h left` : null,
+                  system.battery.temperatureC !== undefined ? `${system.battery.temperatureC}°C` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-zinc-100 mt-1">AC Power</p>
+              <p className="text-xs text-zinc-500 mt-0.5">No battery sensor</p>
+            </>
+          )}
         </div>
       </div>
 

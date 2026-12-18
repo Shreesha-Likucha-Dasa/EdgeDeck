@@ -3,7 +3,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import { promisify } from 'util';
 import { serverConfig } from '../config.ts';
-import { PaasApp, SystemMetrics } from '../types.ts';
+import { BatteryMetrics, PaasApp, SystemMetrics } from '../types.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -136,11 +136,88 @@ async function detectHostVersions(): Promise<{
   return cachedVersions;
 }
 
+async function readOptionalText(filePath: string): Promise<string | null> {
+  try {
+    return (await fs.readFile(filePath, 'utf8')).trim();
+  } catch {
+    return null;
+  }
+}
+
+async function readLinuxBattery(): Promise<BatteryMetrics | null> {
+  try {
+    const baseDir = '/sys/class/power_supply';
+    const entries = await fs.readdir(baseDir);
+
+    let acOnline = false;
+    for (const name of entries) {
+      if (/^(AC|ADP|ACAD)/i.test(name)) {
+        const online = await readOptionalText(`${baseDir}/${name}/online`);
+        if (online === '1') {
+          acOnline = true;
+          break;
+        }
+      }
+    }
+
+    for (const name of entries) {
+      const dir = `${baseDir}/${name}`;
+      const supplyType = await readOptionalText(`${dir}/type`);
+      if (!name.startsWith('BAT') && supplyType !== 'Battery') {
+        continue;
+      }
+
+      const capRaw = await readOptionalText(`${dir}/capacity`);
+      if (capRaw === null) continue;
+      const percent = Math.max(0, Math.min(100, Math.round(Number(capRaw))));
+      if (Number.isNaN(percent)) continue;
+
+      const status = (await readOptionalText(`${dir}/status`)) || 'Unknown';
+      const isCharging = status === 'Charging' || (status === 'Full' && acOnline);
+      const powerSource = isCharging || acOnline ? 'AC' : 'Battery';
+
+      let estimatedHours: number | undefined;
+      if (status === 'Discharging') {
+        const energyNow = Number((await readOptionalText(`${dir}/energy_now`)) || '');
+        const powerNow = Number((await readOptionalText(`${dir}/power_now`)) || '');
+        if (energyNow > 0 && powerNow > 0) {
+          estimatedHours = Number((energyNow / powerNow).toFixed(1));
+        } else {
+          const chargeNow = Number((await readOptionalText(`${dir}/charge_now`)) || '');
+          const currentNow = Number((await readOptionalText(`${dir}/current_now`)) || '');
+          if (chargeNow > 0 && currentNow > 0) {
+            estimatedHours = Number((chargeNow / currentNow).toFixed(1));
+          }
+        }
+      }
+
+      const tempRaw = await readOptionalText(`${dir}/temp`);
+      const temperatureC =
+        tempRaw !== null && !Number.isNaN(Number(tempRaw))
+          ? Number((Number(tempRaw) / 10).toFixed(1))
+          : undefined;
+
+      return {
+        percent,
+        status,
+        isCharging,
+        powerSource,
+        ...(temperatureC !== undefined ? { temperatureC } : {}),
+        ...(estimatedHours !== undefined ? { estimatedHours } : {}),
+      };
+    }
+  } catch {
+    // Non-Linux or desktop without power_supply sysfs
+  }
+  return null;
+}
+
 export async function collectSystemMetrics(apps: PaasApp[]): Promise<SystemMetrics> {
-  const [mem, disk, versions] = await Promise.all([
+  const [mem, disk, versions, battery] = await Promise.all([
     readLinuxMemory(),
     readDiskStats(),
     detectHostVersions(),
+    readLinuxBattery(),
   ]);
 
   const cpuPercent = sampleCpuPercent();
@@ -170,5 +247,6 @@ export async function collectSystemMetrics(apps: PaasApp[]): Promise<SystemMetri
       Number((load[1] || 0).toFixed(2)),
       Number((load[2] || 0).toFixed(2)),
     ],
+    battery,
   };
 }

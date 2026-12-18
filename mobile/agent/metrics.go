@@ -142,6 +142,102 @@ func readDiskStats(targetPath string) (totalGb, freeGb float64) {
 	return totalGb, freeGb
 }
 
+func readAndroidBattery(ctx context.Context) *BatteryMetrics {
+	cmd := exec.CommandContext(ctx, "dumpsys", "battery")
+	out, err := cmd.Output()
+	if err == nil {
+		level := -1
+		scale := 100
+		statusCode := 0
+		ac := false
+		usb := false
+		wireless := false
+		var tempPtr *float64
+
+		for _, line := range strings.Split(string(out), "\n") {
+			trimmed := strings.TrimSpace(line)
+			k, v, ok := strings.Cut(trimmed, ":")
+			if !ok {
+				continue
+			}
+			key := strings.TrimSpace(k)
+			val := strings.TrimSpace(v)
+			switch key {
+			case "level":
+				if n, err := strconv.Atoi(val); err == nil {
+					level = n
+				}
+			case "scale":
+				if n, err := strconv.Atoi(val); err == nil && n > 0 {
+					scale = n
+				}
+			case "status":
+				if n, err := strconv.Atoi(val); err == nil {
+					statusCode = n
+				}
+			case "AC powered":
+				ac = val == "true"
+			case "USB powered":
+				usb = val == "true"
+			case "Wireless powered":
+				wireless = val == "true"
+			case "temperature":
+				if n, err := strconv.Atoi(val); err == nil && n > 0 {
+					c := math.Round(float64(n)) / 10.0
+					tempPtr = &c
+				}
+			}
+		}
+
+		if level >= 0 {
+			pct := min(100, max(0, (level*100)/scale))
+			statusStr := "Unknown"
+			switch statusCode {
+			case 2:
+				statusStr = "Charging"
+			case 3:
+				statusStr = "Discharging"
+			case 4:
+				statusStr = "Not charging"
+			case 5:
+				statusStr = "Full"
+			}
+			source := "Battery"
+			if ac {
+				source = "AC"
+			} else if usb {
+				source = "USB"
+			} else if wireless {
+				source = "Wireless"
+			}
+			isCharging := statusCode == 2 || (statusCode == 5 && (ac || usb || wireless))
+			return &BatteryMetrics{
+				Percent:      pct,
+				Status:       statusStr,
+				IsCharging:   isCharging,
+				PowerSource:  source,
+				TemperatureC: tempPtr,
+			}
+		}
+	}
+
+	// Sysfs fallback
+	if rawCap, err := os.ReadFile("/sys/class/power_supply/battery/capacity"); err == nil {
+		if pct, err := strconv.Atoi(strings.TrimSpace(string(rawCap))); err == nil {
+			status := "Unknown"
+			if rawSt, err := os.ReadFile("/sys/class/power_supply/battery/status"); err == nil {
+				status = strings.TrimSpace(string(rawSt))
+			}
+			return &BatteryMetrics{
+				Percent:    min(100, max(0, pct)),
+				Status:     status,
+				IsCharging: status == "Charging",
+			}
+		}
+	}
+	return nil
+}
+
 func collectSystemMetrics(workDir, baseURL, tsMode string, apps []PaasApp) SystemMetrics {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -162,6 +258,7 @@ func collectSystemMetrics(workDir, baseURL, tsMode string, apps []PaasApp) Syste
 
 	totalRam, usedRam, swapTotal, swapUsed := readMemInfo()
 	diskTotal, diskFree := readDiskStats(workDir)
+	battery := readAndroidBattery(ctx)
 	appsRam := 0
 	for _, app := range apps {
 		if app.Status == "Running" {
@@ -192,5 +289,6 @@ func collectSystemMetrics(workDir, baseURL, tsMode string, apps []PaasApp) Syste
 		DiskTotalGb:      diskTotal,
 		DiskFreeGb:       diskFree,
 		LoadAvg:          readLoadAvg(),
+		Battery:          battery,
 	}
 }

@@ -612,6 +612,11 @@ export default function App() {
         <div className="text-[11px] text-zinc-500 font-mono truncate">
           {system.os} · {system.totalRamMb} MB RAM
         </div>
+        {system.battery && (
+          <div className="text-[11px] text-zinc-500 font-mono truncate">
+            Battery: {system.battery.percent}% ({system.battery.status})
+          </div>
+        )}
         <div className="text-[11px] text-zinc-500 truncate">
           {system.caddyVersion} · {system.tailscaleVersion}
         </div>

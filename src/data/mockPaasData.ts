@@ -116,6 +116,12 @@ export const BASE_SYSTEM_METRICS: Omit<SystemMetrics, 'usedRamMb' | 'cpuPercent'
   diskTotalGb: 128,
   diskFreeGb: 43.6,
   loadAvg: [0.64, 0.58, 0.51],
+  battery: {
+    percent: 84,
+    status: 'Charging',
+    isCharging: true,
+    powerSource: 'AC',
+  },
 };
 
 export function createInitialHistory(initialRamMb: number, initialCpu: number): MetricPoint[] {
